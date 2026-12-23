@@ -1,0 +1,213 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GBP/USD ORB Journal</title>
+<meta name="claude:search" content="A GBP/USD opening range breakout trading journal. Log daily results, compare risk to reward ratios and risk per trade, and track account profit and loss with tables and a balance chart.">
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#14211c;--mute:#64746d;--line:#dde4e1;--acc:#0b7a5b;--bad:#c2413b;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1513;--card:#17211e;--ink:#e6eeeb;--mute:#93a59e;--line:#293733;--acc:#3fc79c;--bad:#f07b73;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e1513;--card:#17211e;--ink:#e6eeeb;--mute:#93a59e;--line:#293733;--acc:#3fc79c;--bad:#f07b73;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:16px}h1{font-size:22px;margin:4px 0 12px}h2{font-size:16px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px;overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--mute);font-weight:500}
+button,select,input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:7px;padding:7px 10px}
+button.on,#save{background:var(--acc);border-color:var(--acc);color:var(--card)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px}label{display:grid;gap:2px;font-size:12px;color:var(--mute)}
+td.n{text-align:left;white-space:normal;min-width:180px}.g{color:var(--acc)}.r{color:var(--bad)}svg{width:100%;height:160px}tr[data-d]{cursor:pointer}
+</style>
+<main><div class="row" style="justify-content:flex-end"><button id="key">GitHub key</button></div><h1>GBP/USD ORB Journal <small style="color:var(--mute)">SL at half</small></h1>
+<div class="row" id="tabs"></div><div class="card" id="status">Loading your data…</div>
+<div id="app" hidden>
+<div class="card"><h2>Add or update a day</h2><div class="row" id="form"></div><small id="msg">Tap any row below to edit it.</small></div>
+<div class="row" id="set"></div><div id="out"></div>
+<button id="csv" hidden>Download backup (CSV)</button></div></main>
+<script>
+const user=location.hostname.split('.')[0],repo=location.pathname.split('/').filter(Boolean)[0];
+const API=`https://api.github.com/repos/${user}/journal-data/contents/data.json`;
+const token=()=>{try{return localStorage.getItem('ghkey')}catch{return null}};
+const dec=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+const enc=t=>btoa(String.fromCharCode(...new TextEncoder().encode(t)));
+async function call(opt={}){
+ const r=await fetch(API,{...opt,cache:'no-store',headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token()}});
+ if(!r.ok)throw Error('GitHub error '+r.status);return r.json()
+}
+async function load(){
+ if(!token())throw Error('no key');
+ const f=await call();return{all:JSON.parse(dec(f.content)),sha:f.sha}
+}
+let refresh=()=>{},queue=Promise.resolve();
+const gh={
+ collection:()=>({onSnapshot(next,fail){
+  refresh=()=>load().then(({all})=>next({docs:Object.entries(all).map(([id,d])=>({id,data:()=>d}))})).catch(fail);
+  refresh();setInterval(()=>{if(!document.hidden)refresh()},60000);
+ }}),
+ doc:path=>({set(value){
+  const job=queue.then(async()=>{
+   if(!token())throw Error('tap GitHub key first');
+   const{all,sha}=await load();all[path.slice(2)]=value;
+   await call({method:'PUT',body:JSON.stringify({message:'Update journal',content:enc(JSON.stringify(all)),sha})});
+  });
+  queue=job.catch(()=>{});return job;
+ }})
+};
+const $=i=>document.getElementById(i),T={bt:'Backtest',real:'10K real account',k5:'5K account'};
+let data={},tab='bt',db,dl,o={size:10000,risk:1,show:'all',dd:'start',wait:2,split:55,first:1,p1:8,p2:5,start:'',rr:3,limit:10,month:'all',view:'2'};
+const MON='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+const fmt=d=>'Sun Mon Tue Wed Thu Fri Sat'.split(' ')[new Date(d+'T00:00:00Z').getUTCDay()]+' '+MON[d.slice(5,7)-1]+'-'+d.slice(8)+'-'+d.slice(0,4);
+const fm=m=>MON[m.slice(5)-1]+'-'+m.slice(0,4);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money=v=>(v<0?'−$':'$')+Math.abs(v).toLocaleString('en',{maximumFractionDigits:2});
+const cls=v=>v>0?'g':v<0?'r':'';
+const rows=k=>Object.entries(data).filter(([id])=>id.startsWith(k+'_')).flatMap(([,d])=>Object.entries(d)).sort((a,b)=>a[0].localeCompare(b[0]));
+const sel=(id,l,opts,v)=>`<label>${l}<select id="${id}">${opts.map(([a,b])=>`<option value="${a}"${a==v?' selected':''}>${b}</option>`).join('')}</select></label>`;
+const inp=(id,l,t,v='')=>`<label>${l}<input id="${id}" type="${t}" step="any" value="${v}" style="width:${t=='number'?'90px':'150px'}"></label>`;
+const table=(h,b)=>`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${b}</table>`;
+function form(){
+ const n=new Date(),today=new Date(n-n.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+ const res=[2,3,4,5].map(i=>sel('f'+i,'1:'+i,[['-','–'],['W','W'],['L','L']],'-')).join('');
+ $('form').innerHTML=inp('fd','Date','date',today)+(tab=='bt'?sel('best','Quick fill: best hit',[['','choose'],[0,'Loss'],[2,'1:2'],[3,'1:3'],[4,'1:4'],[5,'1:5']],'')+res:(tab=='real'?sel('fs','Strategy (1:3)',[['W','Win'],['L','Loss'],['NT','No trade']],'L'):'')+inp('fp','Real P/L $','number'))+inp('fn','Note','text')+'<button id="save">Save day</button>';
+ if($('best'))$('best').onchange=e=>{if(e.target.value!=='')for(let i=2;i<6;i++)$('f'+i).value=i<=+e.target.value?'W':'L'};
+ $('fd').onchange=()=>fill($('fd').value);
+ $('save').onclick=save;
+}
+function fill(d){
+ const e=Object.fromEntries(rows(tab))[d];$('fd').value=d;
+ if(tab=='bt')for(let i=2;i<6;i++)$('f'+i).value=e?e.r[i-1]:'-';
+ else{$('fp').value=e?.p??'';if($('fs'))$('fs').value=e?.s??'L'}
+ $('fn').value=e?.n??'';
+}
+async function save(){
+ const d=$('fd').value;if(!d){$('msg').textContent='Pick a date first.';return}
+ const id=tab+'_'+d.slice(0,7),old=data[id]?.[d];
+ const p=$('fp')&&$('fp').value!==''?+$('fp').value:null;
+ const e=tab=='bt'?{r:'-'+[2,3,4,5].map(i=>$('f'+i).value).join(''),n:$('fn').value}:{p,n:$('fn').value};
+ if(tab=='real')e.s=$('fs').value;
+ if(tab=='k5')e.b=old&&old.p===p?old.b??null:null;
+ $('save').disabled=true;
+ try{const days={...data[id],[d]:e};await db.doc('m/'+id).set({days});data[id]=days;render();$('msg').textContent='Saved '+fmt(d)+'.'}
+ catch(x){$('msg').textContent='Could not save ('+(x.code||x.message)+'). Your entry is still in the form.'}
+ $('save').disabled=false;
+}
+function sim(list,rr){
+ const risk=o.size*o.risk/100;let net=0,peak=0,dd=0,w=0,l=0,s=0,ms=0,low=0,curve=[0],months={};
+ for(const[d,e]of list){const x=e.r[rr-1];if(x!='W'&&x!='L')continue;
+  const v=x=='W'?rr*risk:-risk;net+=v;x=='W'?(w++,s=0):(l++,s++);ms=Math.max(ms,s);peak=Math.max(peak,net);dd=Math.max(dd,peak-net);low=Math.min(low,net);curve.push(net);
+  const m=d.slice(0,7);months[m]=(months[m]||0)+v}
+ return{net,dd,w,l,ms,curve,months,blown:-low>=o.size*o.limit/100}
+}
+const day_=d=>new Date(d+'T00:00:00Z'),iso=x=>x.toISOString().slice(0,10),plus=(d,n)=>iso(new Date(+day_(d)+n*864e5)),dow=d=>day_(d).getUTCDay();
+const monday=d=>plus(d,(8-dow(d))%7||7);
+const addWork=(d,n)=>{while(n>0){d=plus(d,1);if(dow(d)%6)n--}return d};
+function challenge(list,rr){
+ let until='',why='',due='';const pays=[];
+ const risk=o.size*o.risk/100,max=o.size*o.limit/100,name=['Phase 1','Phase 2','Funded'];
+ let ph=0,pl=0,blown=0,funded=0,streak=0,ev=[],days={},peak=0;
+ let lock=false;
+ const short=x=>fmt(x).slice(0,10);
+ function pay(d,on,day){
+  const got=pl*o.split/100,m=monday(on);pays.push({d:on,on:m,profit:pl,got,acc:blown+1});
+  const st='PAYOUT '+money(got)+', paid '+fmt(m);if(day)day.st=st;ev.push([on,st]);lock=false;due='';pl=0;peak=0;
+ }
+ function payout(d,idx,day){
+  if(ph!=2)return;
+  if(due===''){if(day.x!='Win'&&day.x!='Loss')return;due=plus(d,7)}
+  if(pl>=o.size*o.first/100-.001){
+   if(due===null)due=plus(d,7);
+   if(d>=due)return pay(d,d,day);
+   if(!pays.some(p=>p.acc==blown+1)||day.x=='Loss'||pl<=risk+.001){lock=true;day.st='Funded: up, stop until payout '+short(due)}
+   else day.st='Funded (payout day '+short(due)+')';
+  }else if(due===null)day.st='Funded: waiting for '+o.first+'%';
+  else if(d>=due){due=null;day.st='Funded: not '+o.first+'% up, 7 days reset'}
+  else day.st='Funded (payout day '+short(due)+')';
+ }
+ const ref=()=>o.dd=='peak'?peak:0,pct=()=>({up:pl/o.size*100,down:(peak-pl)/o.size*100,acc:blown+1});
+ for(const[idx,[d,e]]of list.entries()){const x=e.r[rr-1];if(d<o.start)continue;
+  if(lock){
+   if(d<due){days[d]={x:'Waiting',v:0,bal:o.size+pl,st:'Waiting for payout day '+short(due),...pct()};continue}
+   if(d==due){const day=days[d]={x:'Payout day',v:0,bal:o.size+pl,st:'',...pct()};pay(d,d,day);continue}
+   pay(d,due);
+  }
+  if(d<=until){days[d]={x:'Waiting',v:0,bal:o.size+pl,st:why,...pct()};continue}
+  if(x!='W'&&x!='L'){days[d]={x:'No trade',v:0,bal:o.size+pl,st:name[ph],...pct()};payout(d,idx,days[d]);continue}
+  const was=name[ph],v=x=='W'?rr*risk:-risk;
+  pl+=v;peak=Math.max(peak,pl);const day=days[d]={x:x=='W'?'Win':'Loss',v,bal:o.size+pl,st:was,...pct()};streak=x=='L'?streak+1:0;
+  if(pl<=ref()-max+.001){day.st='BLOWN in '+was;ev.push([d,day.st]);blown++;ph=0;pl=0;peak=0;due=''}
+  else if(ph<2&&pl>=o.size*(ph?o.p2:o.p1)/100-.001){day.st=was+' PASSED';ev.push([d,day.st]);if(ph)funded++;if(ph==1)until=addWork(d,o.wait),why='Waiting for master account';ph++;pl=0;peak=0;due=''}
+  else payout(d,idx,day);
+ }
+ return{pays,days,stage:name[ph],pl,blown,funded,streak,ev,left:Math.ceil((max+pl-ref())/risk-.001),need:ph<2?o.size*(ph?o.p2:o.p1)/100-pl:null}
+}
+function funding(all,R){
+ if(!(o.size>0&&o.risk>0&&o.limit>0&&o.p1>0&&o.p2>0))return'<div class="card">Enter numbers above 0 to track the challenge.</div>';
+ const a=R.map(i=>[i,challenge(all,i)]);
+ return'<div class="card"><h2>Funded account tracker</h2>'+table(['R:R','Now in','P/L now','Still to target','Losses left','Funded','Blown','Payouts to you'],a.map(([i,c])=>`<tr><td>1:${i}</td><td>${c.stage}</td><td class="${cls(c.pl)}">${money(c.pl)}</td><td>${c.need==null?'–':money(c.need)}</td><td class="${c.left<=2?'r':''}">${c.left<=2?'⚠ ':''}${c.left}</td><td>${c.funded}×</td><td class="${c.blown?'r':''}">${c.blown}×</td><td class="g">${money(c.pays.reduce((t,p)=>t+p.got,0))} (${c.pays.length})</td></tr>`).join(''))+a.map(([i,c])=>`<details${a.length==1?' open':''}><summary>1:${i} history: ${c.ev.length} events, current losing streak ${c.streak}</summary>${table(['Date','What happened'],[...c.ev].reverse().map(([d,t])=>`<tr><td>${fmt(d)}</td><td class="${t[0]=='B'?'r':'g'}">${t}</td></tr>`).join(''))}</details>`).join('')+'</div>';
+}
+function chart(c){
+ if(c.length<2)return'';const a=Math.min(...c),b=Math.max(...c),y=v=>150-(v-a)/(b-a||1)*140;
+ return`<svg viewBox="0 0 800 160" preserveAspectRatio="none" role="img" aria-label="Balance over time"><polyline fill="none" stroke="var(--acc)" stroke-width="2" vector-effect="non-scaling-stroke" points="${c.map((v,i)=>i*800/(c.length-1)+','+y(v)).join(' ')}"/></svg><small>Low ${money(a)} · High ${money(b)}</small>`
+}
+function render(){
+ $('tabs').innerHTML=Object.entries(T).map(([k,v])=>`<button data-t="${k}" class="${k==tab?'on':''}">${v}</button>`).join('');
+ let all=rows(tab),ms=[...new Set(all.map(x=>x[0].slice(0,7)))];
+ if(o.month!='all'&&!ms.includes(o.month))o.month='all';
+ const list=all.filter(x=>o.month=='all'||x[0].startsWith(o.month));
+ const month=sel('month','Month',[['all','All'],...ms.map(m=>[m,fm(m)])],o.month);
+ let h='',head,body;
+ if(tab=='bt'){
+  const R=o.view=='all'?[2,3,4,5]:[+o.view],cr=o.view=='all'?o.rr:+o.view;
+  $('set').innerHTML='<div class="row" style="width:100%;margin:0">'+['all',2,3,4,5].map(v=>`<button data-v="${v}" class="${v==o.view?'on':''}">${v=='all'?'All R:R':'1:'+v}</button>`).join('')+'</div>'+month+(o.view=='all'?'':sel('show','Show days',[['all','All days'],['key','Only blown / passed / payout']],o.show))+inp('size','Account $','number',o.size)+inp('risk','Risk % per trade','number',o.risk)+inp('limit','Blown at loss %','number',o.limit)+sel('dd','10% counted from',[['start','Starting balance'],['peak','Highest balance']],o.dd)+inp('p1','Phase 1 target %','number',o.p1)+inp('p2','Phase 2 target %','number',o.p2)+inp('wait','Wait days after P2','number',o.wait)+inp('split','Payout split %','number',o.split)+inp('first','Payout needs profit %','number',o.first)+inp('start','Challenge starts','date',o.start)+(o.view=='all'?sel('rr','Chart R:R',[2,3,4,5].map(i=>[i,'1:'+i]),o.rr):'');
+  h+=funding(all,R);
+  h+='<div class="card"><h2>'+(o.view=='all'?'Compare risk to reward':'Results for 1:'+o.view)+'</h2>'+table(['R:R','Trades','Win rate','Net P/L','Max drawdown','Loss streak','Hit limit?'],R.map(i=>{const s=sim(list,i),n=s.w+s.l;return`<tr><td>1:${i}</td><td>${n}</td><td>${n?(s.w/n*100).toFixed(1):0}%</td><td class="${cls(s.net)}">${money(s.net)}</td><td>${money(s.dd)}</td><td>${s.ms}</td><td class="${s.blown?'r':'g'}">${s.blown?'Yes':'No'}</td></tr>`}).join(''))+'</div>';
+  const s=sim(list,cr);
+  h+=`<div class="card"><h2>Profit curve, 1:${cr}</h2>${chart(s.curve)}${table(['Month','Net P/L','Return'],Object.entries(s.months).map(([m,v])=>`<tr><td>${fm(m)}</td><td class="${cls(v)}">${money(v)}</td><td>${(v/o.size*100).toFixed(1)}%</td></tr>`).join(''))}</div>`;
+  head=['Date',...R.map(i=>'1:'+i),'Note'];
+  body=e=>R.map(i=>e.r[i-1]).map(x=>`<td class="${x=='W'?'g':x=='L'?'r':''}">${x=='-'?'–':esc(x)}</td>`).join('')+`<td>${esc(e.n)}</td>`;
+ }else{
+  $('set').innerHTML=month;
+  const sum=list.reduce((t,x)=>t+(x[1].p||0),0);let bal=5000,ph=0,reset=false;const B={},P={},name=['Phase 1','Phase 2','Funded'];
+  for(const[d,e]of all){
+   if(reset)bal=5000,reset=false;
+   bal=e.b??bal+(e.p||0);B[d]=bal;
+   const pct=(bal-5000)/50,was=name[ph],note=ph<2&&new RegExp('P'+(ph+1)+' PASSED','i').test(e.n||''),hit=ph<2&&pct>=(ph?o.p2:o.p1)-.001;
+   let st=was;
+   if(pct<=-o.limit+.001)st='BLOWN in '+was,ph=0,reset=true;
+   else if(hit||note)st=was+' PASSED'+(hit?'':' (your note)'),ph++,reset=true;
+   P[d]={pct,st};
+  }
+  h+=`<div class="card"><h2>Total real P/L: <span class="${cls(sum)}">${money(sum)}</span></h2>${tab=='k5'&&list.length?'Balance: '+money(B[list.at(-1)[0]]):''}${chart(list.reduce((c,x)=>[...c,c.at(-1)+(x[1].p||0)],[0]))}</div>`;
+  head=['Date',tab=='real'?'Strategy':'Balance','Real P/L',...(tab=='k5'?['Up / Down','Phase']:[]),'Note'];
+  body=(e,d)=>`<td>${tab=='real'?esc(e.s):money(B[d])}</td><td class="${cls(e.p)}">${e.p==null?'–':money(e.p)}</td>${tab=='k5'?`<td class="${cls(P[d].pct)}">${P[d].pct>0?'+':P[d].pct<0?'−':''}${+Math.abs(P[d].pct).toFixed(2)}%</td><td class="${/BLOWN/.test(P[d].st)?'r':/PASSED/.test(P[d].st)?'g':''}"><b>${P[d].st}</b></td>`:''}<td class="n">${esc(e.n)}</td>`;
+ }
+ let shown=[...list].reverse(),title='Days, newest first',one=tab=='bt'&&o.view!='all';
+ if(one){
+  const D=o.size>0&&o.risk>0&&o.limit>0&&o.p1>0&&o.p2>0?challenge(all,+o.view).days:{};
+  if(o.show=='key')shown=shown.filter(([d])=>/BLOWN|PASSED|PAYOUT/.test(D[d]?.st));
+  title=`1:${o.view}, ${o.risk}% risk, ${money(o.size)} account`;
+  head=['Date','Win / Loss','Amount','Balance','Up / Down','Drawdown','Account','Status','Note'];
+  body=(e,d)=>{const r=D[d];return(r?`<td class="${cls(r.v)}">${r.x}</td><td class="${cls(r.v)}">${money(r.v)}</td><td>${money(r.bal)}</td><td class="${cls(r.up)}">${r.up>0?'+':r.up<0?'−':''}${+Math.abs(r.up).toFixed(2)}%</td><td class="${r.down>0?'r':''}">${+r.down.toFixed(2)}%</td><td>#${r.acc}</td><td class="${/BLOWN/.test(r.st)?'r':/PASSED|PAYOUT/.test(r.st)?'g':''}"><b>${r.st}</b></td>`:'<td>–</td>'.repeat(7))+`<td class="n">${esc(e.n)}</td>`};
+ }
+ const days='<div class="card"><h2>'+title+'</h2>'+table(head,shown.map(([d,e])=>`<tr data-d="${d}"><td>${fmt(d)}</td>${body(e,d)}</tr>`).join(''))+'</div>';
+ $('out').innerHTML=one?days+h:h+days;
+}
+$('key').onclick=()=>{const k=prompt('Paste your GitHub key (kept only on this device). Leave empty to remove it.');
+ if(k===null)return;try{k.trim()?localStorage.setItem('ghkey',k.trim()):localStorage.removeItem('ghkey')}catch{}location.reload()};
+$('tabs').onclick=e=>{const t=e.target.dataset.t;if(t){tab=t;o.month='all';form();render()}};
+$('set').onchange=e=>{const k=e.target.id;o[k]=k=='month'||k=='start'||k=='show'||k=='dd'?e.target.value:+e.target.value;render();
+ if(db&&k!='month'&&k!='show'){const{month,view,show,...s}=o;db.doc('m/settings').set({s}).catch(()=>{})}};
+$('set').onclick=e=>{const v=e.target.dataset.v;if(v){o.view=v;render()}};
+$('out').onclick=e=>{const r=e.target.closest('tr[data-d]');if(r){fill(r.dataset.d);$('form').scrollIntoView({behavior:'smooth'})}};
+$('csv').onclick=()=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const out=['account,date,results_1to5,strategy,pl,balance_override,note',...Object.keys(T).flatMap(k=>rows(k).map(([d,e])=>[k,d,e.r,e.s,e.p,e.b,e.n].map(q).join(',')))].join('\n');
+ dl.save({filename:'orb-journal-backup.csv',data:out}).catch(()=>{})};
+(async()=>{
+ db=gh;
+ if(!db){$('status').textContent='Your data can’t load in this view. Open the page while signed in to Claude.';return}
+ let started=false;
+ const slow=setTimeout(()=>{if(!started)$('status').textContent='Your data is private. Press GitHub key and paste your key. If you already did, check the key and that journal-data contains data.json.'},10000);
+ db.collection('m').onSnapshot(q=>{
+  const next={};q.docs.forEach(s=>{if(s.id=='settings')Object.assign(o,s.data().s);else next[s.id]=s.data().days});data=next;
+  if(!started){started=true;clearTimeout(slow);$('status').hidden=true;$('app').hidden=false;form();render()}
+  else if(!$('set').contains?.(document.activeElement))render();
+ },()=>{$('status').hidden=false;$('status').textContent='Your data is private. Press GitHub key and paste your key. If you already did, check the key and that journal-data contains data.json.'});
+ dl={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/csv'}));a.download=filename;a.click()}};$('csv').hidden=!dl;
+})();
+</script>
