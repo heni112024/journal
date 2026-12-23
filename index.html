@@ -13,11 +13,11 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 button,select,input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:7px;padding:7px 10px}
 button.on,#save{background:var(--acc);border-color:var(--acc);color:var(--card)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px}label{display:grid;gap:2px;font-size:12px;color:var(--mute)}
-td.n{text-align:left;white-space:normal;min-width:180px}.g{color:var(--acc)}.r{color:var(--bad)}svg{width:100%;height:160px}tr[data-d]{cursor:pointer}
+td.n{text-align:left;white-space:normal;min-width:180px}#warn:not(:empty){border:1px solid var(--bad);border-radius:10px;padding:10px;margin-bottom:12px}.big{font-size:20px;font-weight:600}#quick button{min-width:64px;min-height:44px}@media(max-width:600px){.one th:nth-child(3),.one td:nth-child(3),.one th:nth-child(5),.one td:nth-child(5),.one th:nth-child(6),.one td:nth-child(6),.one th:nth-child(8),.one td:nth-child(8){display:none}.one td,.one th{padding:8px 4px;white-space:normal}.one .more td{display:table-cell;text-align:left}}.g{color:var(--acc)}.r{color:var(--bad)}svg{width:100%;height:160px}tr[data-d]{cursor:pointer}
 </style>
 <main><div class="row" style="justify-content:flex-end"><button id="key">GitHub key</button></div><h1>GBP/USD ORB Journal <small style="color:var(--mute)">SL at half</small></h1>
 <div class="row" id="tabs"></div><div class="card" id="status">Loading your data…</div>
-<div id="app" hidden>
+<div id="app" hidden><div id="warn"></div><div id="sum"></div>
 <div class="card"><h2>Add or update a day</h2><div class="row" id="form"></div><small id="msg">Tap any row below to edit it.</small></div>
 <div class="row" id="set"></div><div id="out"></div>
 <button id="xls">Download Excel</button> <button id="csv" hidden>Download backup (CSV)</button></div></main>
@@ -66,9 +66,12 @@ const table=(h,b)=>`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${b}</t
 function form(){
  const n=new Date(),today=new Date(n-n.getTimezoneOffset()*6e4).toISOString().slice(0,10);
  const res=[2,3,4,5].map(i=>sel('f'+i,'1:'+i,[['-','–'],['W','W'],['L','L']],'-')).join('');
- $('form').innerHTML=inp('fd','Date','date',today)+(tab=='bt'?sel('best','Quick fill: best hit',[['','choose'],[0,'Loss'],[2,'1:2'],[3,'1:3'],[4,'1:4'],[5,'1:5']],'')+res:(tab=='real'?sel('fs','Strategy (1:3)',[['W','Win'],['L','Loss'],['NT','No trade']],'L'):'')+inp('fp','Real P/L $','number'))+inp('fn','Note','text')+'<button id="save">Save day</button>';
- if($('best'))$('best').onchange=e=>{if(e.target.value!=='')for(let i=2;i<6;i++)$('f'+i).value=i<=+e.target.value?'W':'L'};
+ $('form').innerHTML=inp('fd','Date','date',today)+(tab=='bt'?'<div id="quick" class="row" style="width:100%;margin:0">'+[[0,'Loss'],[2,'1:2'],[3,'1:3'],[4,'1:4'],[5,'1:5'],['nt','No trade']].map(([v,l])=>`<button data-q="${v}">${l}</button>`).join('')+'</div>'+res:(tab=='real'?sel('fs','Strategy (1:3)',[['W','Win'],['L','Loss'],['NT','No trade']],'L'):'')+inp('fp','Real P/L $','number'))+inp('fn','Note','text')+'<button id="save">Save day</button>';
  $('fd').onchange=()=>fill($('fd').value);
+ if(tab=='bt'){$('quick').onclick=e=>{const q=e.target.dataset.q;if(q===undefined)return;
+  for(let i=2;i<6;i++)$('f'+i).value=q=='nt'?'-':i<=+q?'W':'L';
+  $('fn').value=q=='nt'?'NT':$('fn').value=='NT'?'':$('fn').value;
+  $('msg').textContent='Picked '+e.target.textContent+'. Now press Save day.'}}
  $('save').onclick=save;
 }
 function fill(d){
@@ -136,7 +139,7 @@ function challenge(list,rr){
   else if(ph<2&&pl>=o.size*(ph?o.p2:o.p1)/100-.001){day.st=was+' PASSED';ev.push([d,day.st]);if(ph)funded++;if(ph==1)until=addWork(d,o.wait),why='Waiting for master account';ph++;pl=0;peak=0;due=''}
   else payout(d,idx,day);
  }
- return{pays,days,stage:name[ph],pl,blown,funded,streak,ev,left:Math.ceil((max+pl-ref())/risk-.001),need:ph<2?o.size*(ph?o.p2:o.p1)/100-pl:null}
+ return{due,lock,pays,days,stage:name[ph],pl,blown,funded,streak,ev,left:Math.ceil((max+pl-ref())/risk-.001),need:ph<2?o.size*(ph?o.p2:o.p1)/100-pl:null}
 }
 function funding(all,R){
  if(!(o.size>0&&o.risk>0&&o.limit>0&&o.p1>0&&o.p2>0))return'<div class="card">Enter numbers above 0 to track the challenge.</div>';
@@ -147,7 +150,18 @@ function chart(c){
  if(c.length<2)return'';const a=Math.min(...c),b=Math.max(...c),y=v=>150-(v-a)/(b-a||1)*140;
  return`<svg viewBox="0 0 800 160" preserveAspectRatio="none" role="img" aria-label="Balance over time"><polyline fill="none" stroke="var(--acc)" stroke-width="2" vector-effect="non-scaling-stroke" points="${c.map((v,i)=>i*800/(c.length-1)+','+y(v)).join(' ')}"/></svg><small>Low ${money(a)} · High ${money(b)}</small>`
 }
+function top_(){
+ const rr=o.view=='all'?o.rr:+o.view,ok=o.size>0&&o.risk>0&&o.limit>0&&o.p1>0&&o.p2>0;
+ if(ok){const c=challenge(rows('bt'),rr),pay=c.stage!='Funded'?'After you are funded':c.due?fmt(c.due):'When you are '+o.first+'% up';
+ $('sum').innerHTML=`<div class="card"><small>Today’s position, 1:${rr}, ${o.risk}% risk, ${money(o.size)}</small><div class="big">${c.stage} · <span class="${cls(c.pl)}">${money(c.pl)}</span></div><div>Losses left: <b class="${c.left<=2?'r':''}">${c.left}</b></div><div>Next payout day: <b>${pay}</b></div></div>`}
+ const w=[],get=k=>{try{return localStorage.getItem(k)}catch{return null}};
+ const end=get('keyend')||'2027-03-23',left=Math.ceil((Date.parse(end)-Date.now())/864e5);
+ if(token()&&left<=14)w.push(left>0?'Your GitHub key expires in about '+left+' days. Make a new one.':'Your GitHub key has probably expired. Make a new one.');
+ if(Date.now()-(+get('backup')||0)>7*864e5)w.push('Weekly backup: press Download Excel at the bottom.');
+ $('warn').innerHTML=w.join('<br>');
+}
 function render(){
+ top_();
  $('tabs').innerHTML=Object.entries(T).map(([k,v])=>`<button data-t="${k}" class="${k==tab?'on':''}">${v}</button>`).join('');
  let all=rows(tab),ms=[...new Set(all.map(x=>x[0].slice(0,7)))];
  if(o.month!='all'&&!ms.includes(o.month))o.month='all';
@@ -187,11 +201,11 @@ function render(){
   head=['Date','Win / Loss','Amount','Balance','Up / Down','Account','Status','Note'];
   body=(e,d)=>{const r=D[d];return(r?`<td class="${cls(r.v)}">${r.x}</td><td class="${cls(r.v)}">${money(r.v)}</td><td>${money(r.bal)}</td><td class="${cls(r.up)}">${r.up>0?'+':r.up<0?'−':''}${+Math.abs(r.up).toFixed(2)}%</td><td>#${r.acc}</td><td class="${/BLOWN/.test(r.st)?'r':/PASSED|PAYOUT/.test(r.st)?'g':''}"><b>${r.st}</b></td>`:'<td>–</td>'.repeat(6))+`<td class="n">${esc(e.n)}</td>`};
  }
- const days='<div class="card"><h2>'+title+'</h2>'+table(head,shown.map(([d,e])=>`<tr data-d="${d}"><td>${fmt(d)}</td>${body(e,d)}</tr>`).join(''))+'</div>';
+ const days='<div class="card"><h2>'+title+'</h2><div'+(one?' class="one"':'')+'>'+table(head,shown.map(([d,e])=>`<tr data-d="${d}"><td>${fmt(d)}</td>${body(e,d)}</tr>`).join(''))+'</div></div>';
  $('out').innerHTML=one?days+h:h+days;
 }
 $('key').onclick=()=>{const k=prompt('Paste your GitHub key (kept only on this device). Leave empty to remove it.');
- if(k===null)return;try{k.trim()?localStorage.setItem('ghkey',k.trim()):localStorage.removeItem('ghkey')}catch{}location.reload()};
+ if(k===null)return;try{k.trim()?(localStorage.setItem('ghkey',k.trim()),localStorage.setItem('keyend',new Date(Date.now()+90*864e5).toISOString().slice(0,10))):localStorage.removeItem('ghkey')}catch{}location.reload()};
 $('xls').onclick=()=>{
  if(!window.XLSX){$('msg').textContent='Excel tool did not load. Check your internet and refresh.';return}
  const wb=XLSX.utils.book_new(),add=(n,a)=>{const w=XLSX.utils.aoa_to_sheet(a);w['!cols']=a[0].map((h,i)=>({wch:h=='Note'?50:h=='Status'?34:18}));XLSX.utils.book_append_sheet(wb,w,n)};
@@ -201,13 +215,18 @@ $('xls').onclick=()=>{
  add('10K real',[['Date','Strategy','Real P/L','Note'],...rows('real').map(([d,e])=>[fmt(d),e.s,e.p,e.n])]);
  add('5K account',[['Date','Real P/L','Recorded balance','Note'],...rows('k5').map(([d,e])=>[fmt(d),e.p,e.b,e.n])]);
  add('Settings',[['Setting','Value'],['Account $',o.size],['Risk %',o.risk],['R:R','1:'+rr],['Blown at %',o.limit],['10% counted from',o.dd]]);
- XLSX.writeFile(wb,'GBP-USD_ORB_journal.xlsx');
+ XLSX.writeFile(wb,'GBP-USD_ORB_journal.xlsx');try{localStorage.setItem('backup',Date.now())}catch{}top_();
 };
 $('tabs').onclick=e=>{const t=e.target.dataset.t;if(t){tab=t;o.month='all';form();render()}};
 $('set').onchange=e=>{const k=e.target.id;o[k]=k=='month'||k=='start'||k=='show'||k=='dd'?e.target.value:+e.target.value;render();
  if(db&&k!='month'&&k!='show'){const{month,view,show,...s}=o;db.doc('m/settings').set({s}).catch(()=>{})}};
 $('set').onclick=e=>{const v=e.target.dataset.v;if(v){o.view=v;render()}};
-$('out').onclick=e=>{const r=e.target.closest('tr[data-d]');if(r){fill(r.dataset.d);$('form').scrollIntoView({behavior:'smooth'})}};
+$('out').onclick=e=>{const r=e.target.closest('tr[data-d]');if(r&&window.matchMedia?.('(max-width:600px)').matches&&r.closest('.one')&&!e.target.dataset.edit){
+  if(r.nextElementSibling?.className=='more'){r.nextElementSibling.remove();return}
+  const c=r.cells,n=document.createElement('tr');n.className='more';
+  n.innerHTML=`<td colspan="4">Amount: ${esc(c[2].textContent)} · ${esc(c[4].textContent)}<br>Note: ${esc(c[c.length-1].textContent)||'none'}<br><button data-edit="${r.dataset.d}">Edit this day</button></td>`;r.after(n);return}
+ if(e.target.dataset.edit){fill(e.target.dataset.edit);$('form').scrollIntoView({behavior:'smooth'});return}
+ if(r){fill(r.dataset.d);$('form').scrollIntoView({behavior:'smooth'})}};
 $('csv').onclick=()=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
  const out=['account,date,results_1to5,strategy,pl,balance_override,note',...Object.keys(T).flatMap(k=>rows(k).map(([d,e])=>[k,d,e.r,e.s,e.p,e.b,e.n].map(q).join(',')))].join('\n');
  dl.save({filename:'orb-journal-backup.csv',data:out}).catch(()=>{})};
