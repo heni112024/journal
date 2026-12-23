@@ -19,7 +19,8 @@ td.n{text-align:left;white-space:normal;min-width:180px}.g{color:var(--acc)}.r{c
 <div id="app" hidden>
 <div class="card"><h2>Add or update a day</h2><div class="row" id="form"></div><small id="msg">Tap any row below to edit it.</small></div>
 <div class="row" id="set"></div><div id="out"></div>
-<button id="csv" hidden>Download backup (CSV)</button></div></main>
+<button id="xls">Download Excel</button> <button id="csv" hidden>Download backup (CSV)</button></div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const user=location.hostname.split('.')[0],repo=location.pathname.split('/').filter(Boolean)[0];
 const API=`https://api.github.com/repos/${user}/journal-data/contents/data.json`;
@@ -27,18 +28,17 @@ const token=()=>{try{return localStorage.getItem('ghkey')}catch{return null}};
 const dec=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,'')),c=>c.charCodeAt(0)));
 const enc=t=>btoa(String.fromCharCode(...new TextEncoder().encode(t)));
 async function call(opt={}){
- const r=await fetch(API,{...opt,cache:'no-store',headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token()}});
+ const r=await fetch(API,{...opt,cache:'no-store',headers:{Accept:'application/vnd.github+json',...(token()&&{Authorization:'Bearer '+token()})}});
  if(!r.ok)throw Error('GitHub error '+r.status);return r.json()
 }
 async function load(){
- if(!token())throw Error('no key');
  const f=await call();return{all:JSON.parse(dec(f.content)),sha:f.sha}
 }
 let refresh=()=>{},queue=Promise.resolve();
 const gh={
  collection:()=>({onSnapshot(next,fail){
   refresh=()=>load().then(({all})=>next({docs:Object.entries(all).map(([id,d])=>({id,data:()=>d}))})).catch(fail);
-  refresh();setInterval(()=>{if(!document.hidden)refresh()},60000);
+  refresh();setInterval(()=>{if(!document.hidden)refresh()},120000);
  }}),
  doc:path=>({set(value){
   const job=queue.then(async()=>{
@@ -190,6 +190,17 @@ function render(){
 }
 $('key').onclick=()=>{const k=prompt('Paste your GitHub key (kept only on this device). Leave empty to remove it.');
  if(k===null)return;try{k.trim()?localStorage.setItem('ghkey',k.trim()):localStorage.removeItem('ghkey')}catch{}location.reload()};
+$('xls').onclick=()=>{
+ if(!window.XLSX){$('msg').textContent='Excel tool did not load. Check your internet and refresh.';return}
+ const wb=XLSX.utils.book_new(),add=(n,a)=>{const w=XLSX.utils.aoa_to_sheet(a);w['!cols']=a[0].map((h,i)=>({wch:h=='Note'?50:h=='Status'?34:18}));XLSX.utils.book_append_sheet(wb,w,n)};
+ const bt=rows('bt'),rr=o.view=='all'?o.rr:+o.view,D=o.size>0&&o.risk>0&&o.limit>0&&o.p1>0&&o.p2>0?challenge(bt,rr).days:{};
+ add('Report 1-'+rr,[['Date','Win / Loss','Amount','Balance','Up / Down %','Drawdown %','Account','Status','Note'],...bt.map(([d,e])=>{const r=D[d]||{};return[fmt(d),r.x,r.v,r.bal,r.up,r.down,r.acc,r.st,e.n]})]);
+ add('All results',[['Date','1:2','1:3','1:4','1:5','Note'],...bt.map(([d,e])=>[fmt(d),...[...e.r].slice(1),e.n])]);
+ add('10K real',[['Date','Strategy','Real P/L','Note'],...rows('real').map(([d,e])=>[fmt(d),e.s,e.p,e.n])]);
+ add('5K account',[['Date','Real P/L','Recorded balance','Note'],...rows('k5').map(([d,e])=>[fmt(d),e.p,e.b,e.n])]);
+ add('Settings',[['Setting','Value'],['Account $',o.size],['Risk %',o.risk],['R:R','1:'+rr],['Blown at %',o.limit],['10% counted from',o.dd]]);
+ XLSX.writeFile(wb,'GBP-USD_ORB_journal.xlsx');
+};
 $('tabs').onclick=e=>{const t=e.target.dataset.t;if(t){tab=t;o.month='all';form();render()}};
 $('set').onchange=e=>{const k=e.target.id;o[k]=k=='month'||k=='start'||k=='show'||k=='dd'?e.target.value:+e.target.value;render();
  if(db&&k!='month'&&k!='show'){const{month,view,show,...s}=o;db.doc('m/settings').set({s}).catch(()=>{})}};
