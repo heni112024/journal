@@ -125,8 +125,10 @@ function challenge(list,rr){
   else if(d>=due){due=null;day.st='Funded: not '+o.first+'% up, 7 days reset'}
   else day.st='Funded (payout day '+short(due)+')';
  }
+ let born='',trades=0;
  const ref=()=>o.dd=='peak'?peak:0,pct=()=>({up:pl/o.size*100,down:(peak-pl)/o.size*100,acc:blown+1});
  for(const[idx,[d,e]]of list.entries()){const x=e.r[rr-1];if(d<o.start)continue;
+  born||=d;if(x=='W'||x=='L')trades++;
   if(lock){
    if(d<due){days[d]={x:'Waiting',v:0,bal:o.size+pl,st:'Waiting for payout day '+short(due),...pct()};continue}
    if(d==due){const day=days[d]={x:'Payout day',v:0,bal:o.size+pl,st:'',...pct()};pay(d,d,day);continue}
@@ -136,7 +138,7 @@ function challenge(list,rr){
   if(x!='W'&&x!='L'){days[d]={x:'No trade',v:0,bal:o.size+pl,st:name[ph],...pct()};payout(d,idx,days[d]);continue}
   risk=rk(ph==2);const was=name[ph],v=x=='W'?rr*risk:-risk;
   pl+=v;peak=Math.max(peak,pl);const day=days[d]={x:x=='W'?'Win':'Loss',v,bal:o.size+pl,st:was,...pct()};streak=x=='L'?streak+1:0;
-  if(pl<=ref()-max+.001){day.st='BLOWN in '+was;ev.push([d,day.st+(PRICE[o.size]?' · −$'+PRICE[o.size]:'')]);blown++;ph=0;pl=0;peak=0;due=''}
+  if(pl<=ref()-max+.001){day.st='BLOWN in '+was;ev.push([d,day.st+(PRICE[o.size]?' · −$'+PRICE[o.size]:'')+' · lasted '+((day_(d)-day_(born))/864e5+1)+' days, '+trades+' trades']);blown++;born='';trades=0;ph=0;pl=0;peak=0;due=''}
   else if(ph<2&&pl>=o.size*(ph?o.p2:o.p1)/100-.001){day.st=was+' PASSED';ev.push([d,day.st]);if(ph)funded++;if(ph==1)until=addWork(d,o.wait),why='Waiting for master account';ph++;pl=0;peak=0;due=''}
   else payout(d,idx,day);
  }
