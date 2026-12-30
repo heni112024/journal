@@ -51,8 +51,8 @@ const gh={
   queue=job.catch(()=>{});return job;
  }})
 };
-const $=i=>document.getElementById(i),T={bt:'Backtest',real:'10K real account',k5:'5K account',f1:'Account 1% after funded'};
-let f1=false,data={},tab='bt',db,dl,o={size:10000,risk:1,frisk:1,show:'all',dd:'start',wait:2,split:55,first:1,p1:8,p2:5,start:'',rr:3,limit:10,month:'all',view:'2'};
+const $=i=>document.getElementById(i),T={bt:'Backtest',real:'10K real account',k5:'5K account',f1:'Account 1% after funded',g1:'5K 1% after funded'};
+let g1=false,f1=false,data={},tab='bt',db,dl,o={size:10000,risk:1,frisk:1,show:'all',dd:'start',wait:2,split:55,first:1,p1:8,p2:5,start:'',rr:3,limit:10,month:'all',view:'2'};
 const MON='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 const fmt=d=>'Sun Mon Tue Wed Thu Fri Sat'.split(' ')[new Date(d+'T00:00:00Z').getUTCDay()]+' '+MON[d.slice(5,7)-1]+'-'+d.slice(8)+'-'+d.slice(0,4);
 const fm=m=>MON[m.slice(5)-1]+'-'+m.slice(0,4);
@@ -157,7 +157,7 @@ function chart(c){
  if(c.length<2)return'';const a=Math.min(...c),b=Math.max(...c),y=v=>150-(v-a)/(b-a||1)*140;
  return`<svg viewBox="0 0 800 160" preserveAspectRatio="none" role="img" aria-label="Balance over time"><polyline fill="none" stroke="var(--acc)" stroke-width="2" vector-effect="non-scaling-stroke" points="${c.map((v,i)=>i*800/(c.length-1)+','+y(v)).join(' ')}"/></svg><small>Low ${money(a)} · High ${money(b)}</small>`
 }
-function real5(all){
+function real5(all,sc){
  const name=['Phase 1','Phase 2','Funded'],B={},P={},ev=[],price=32;
  let bal=5000,shown=5000,ph=0,blown=0,paid=0,born='',trades=0,due='',loss=0,reset=false;
  for(const[d,e]of all){
@@ -165,25 +165,26 @@ function real5(all){
   born||=d;
   const idle=/NO TRADE/i.test(e.n||'');
   if(idle){B[d]=e.b??bal;P[d]={pct:(B[d]-5000)/50,st:name[ph]+' (not traded)'};continue}
-  bal=e.b??bal+(e.p||0);B[d]=bal;if(e.p)trades++;if(e.p<0)loss=-e.p;
+  const v=sc&&ph==2&&e.p?e.p*o.frisk/1.5:e.p;
+  bal=sc&&ph==2?bal+(v||0):e.b??bal+(v||0);B[d]=bal;if(v)trades++;if(v<0)loss=-v;
   const pct=(bal-5000)/50,was=name[ph],note=ph<2&&new RegExp('P'+(ph+1)+' PASSED','i').test(e.n||''),hit=ph<2&&pct>=(ph?o.p2:o.p1)-.001;
   let st=was;
   if(ph==2&&e.p&&!due)due=plus(d,7);
   if(e.y>0){paid+=e.y;st='PAYOUT '+money(e.y);ev.push([d,st]);reset=true;due=''}
   else if(pct<=-o.limit+.001){st='BLOWN in '+was;blown++;ev.push([d,st+' · −$'+price+' · lasted '+((day_(d)-day_(born))/864e5+1)+' days, '+trades+' trades']);ph=0;born='';trades=0;due='';reset=true}
   else if(hit||note){st=was+' PASSED'+(hit?'':' (your note)');ev.push([d,st]);ph++;reset=true}
-  P[d]={pct,st};shown=bal;
+  P[d]={pct,st,p:v};shown=bal;
  }
- if(ph==2)loss=5000*o.frisk/100;
+ if(ph==2)loss=5000*(sc?o.frisk:1.5)/100;
  const now=reset?5000:shown,target=ph<2?5000*(1+(ph?o.p2:o.p1)/100):0;
  return{B,P,ev,blown,paid,fees:blown*price,stage:name[ph],now,due,ph,need:ph<2?target-now:null,left:loss?Math.max(0,Math.ceil((now-5000*(1-o.limit/100))/loss-.001)):null,loss}
 }
 function top_(){
  if(tab=='real'){$('sum').innerHTML='';}
  if(tab=='k5'){
-  const c=real5(rows('k5')),up=c.now-5000;
+  const c=real5(rows('k5'),g1),up=c.now-5000;
   const pay=c.ph<2?'After you are funded':c.due?fmt(c.due):'7 days after your first funded trade';
-  $('sum').innerHTML=`<div class="card"><small>Your real 5K account</small><div class="big">${c.stage} · ${money(c.now)} <span class="${cls(up)}">(${up>0?'+':''}${+(up/50).toFixed(2)}%)</span></div>${c.need==null?'':`<div>Still to target: <b>${money(c.need)}</b></div>`}${c.left==null?'':`<div>Losses left: <b class="${c.left<=2?'r':''}">${c.left}</b> (at ${money(c.loss)} each)</div>`}${c.ph==2?`<div>Risk per trade now: <b>${o.frisk}% = ${money(c.loss)}</b></div>`:''}<div>Payout day: <b>${pay}</b>${c.ph==2?', needs '+o.first+'% up':''}</div><hr><div>Payouts received ${money(c.paid)} − ${c.blown} blown × $32 = ${money(c.fees)}</div><div class="big">Your balance: <span class="${cls(c.paid-c.fees)}">${money(c.paid-c.fees)}</span></div>${c.ev.length?'<details><summary>5K history report</summary>'+table(['Date','What happened'],[...c.ev].reverse().map(([d,t])=>`<tr><td>${fmt(d)}</td><td class="n ${t[0]=='B'?'r':'g'}">${t}</td></tr>`).join(''))+'</details>':''}</div>`;
+  $('sum').innerHTML=`<div class="card"><small>${g1?'5K, if you risk '+o.frisk+'% after funded (calculated, not real money)':'Your real 5K account, 1.5% per trade'}</small><div class="big">${c.stage} · ${money(c.now)} <span class="${cls(up)}">(${up>0?'+':''}${+(up/50).toFixed(2)}%)</span></div>${c.need==null?'':`<div>Still to target: <b>${money(c.need)}</b></div>`}${c.left==null?'':`<div>Losses left: <b class="${c.left<=2?'r':''}">${c.left}</b> (at ${money(c.loss)} each)</div>`}${c.ph==2?`<div>Risk per trade now: <b>${g1?o.frisk:1.5}% = ${money(c.loss)}</b></div>`:''}<div>Payout day: <b>${pay}</b>${c.ph==2?', needs '+o.first+'% up':''}</div><hr><div>Payouts received ${money(c.paid)} − ${c.blown} blown × $32 = ${money(c.fees)}</div><div class="big">Your balance: <span class="${cls(c.paid-c.fees)}">${money(c.paid-c.fees)}</span></div>${c.ev.length?'<details><summary>5K history report</summary>'+table(['Date','What happened'],[...c.ev].reverse().map(([d,t])=>`<tr><td>${fmt(d)}</td><td class="n ${t[0]=='B'?'r':'g'}">${t}</td></tr>`).join(''))+'</details>':''}</div>`;
  }
  const rr=o.view=='all'?o.rr:+o.view,ok=o.size>0&&o.risk>0&&o.frisk>0&&o.limit>0&&o.p1>0&&o.p2>0;
  if(ok&&tab=='bt'){const c=challenge(rows('bt'),rr),pay=c.stage!='Funded'?'After you are funded':c.due?fmt(c.due):'When you are '+o.first+'% up';
@@ -196,7 +197,7 @@ function top_(){
 }
 function render(){
  top_();
- $('tabs').innerHTML=Object.entries(T).map(([k,v])=>`<button data-t="${k}" class="${k==(f1?'f1':tab)?'on':''}">${v}</button>`).join('');
+ $('tabs').innerHTML=Object.entries(T).map(([k,v])=>`<button data-t="${k}" class="${k==(f1?'f1':g1?'g1':tab)?'on':''}">${v}</button>`).join('');
  let all=rows(tab),ms=[...new Set(all.map(x=>x[0].slice(0,7)))];
  if(o.month!='all'&&!ms.includes(o.month))o.month='all';
  const list=all.filter(x=>o.month=='all'||x[0].startsWith(o.month));
@@ -213,10 +214,11 @@ function render(){
   body=e=>R.map(i=>e.r[i-1]).map(x=>`<td class="${x=='W'?'g':x=='L'?'r':''}">${x=='-'?'–':esc(x)}</td>`).join('')+`<td>${esc(e.n)}</td>`;
  }else{
   $('set').innerHTML=month;
-  const sum=list.reduce((t,x)=>t+(x[1].p||0),0);const R=real5(all),B=R.B,P=R.P;
-  h+=`<div class="card"><h2>Total real P/L: <span class="${cls(sum)}">${money(sum)}</span></h2>${tab=='k5'&&list.length?'Balance: '+money(B[list.at(-1)[0]]):''}${chart(list.reduce((c,x)=>[...c,c.at(-1)+(x[1].p||0)],[0]))}</div>`;
-  head=['Date',tab=='real'?'Strategy':'Balance','Real P/L',...(tab=='k5'?['Up / Down','Phase']:[]),'Note'];
-  body=(e,d)=>`<td>${tab=='real'?esc(e.s):money(B[d])}</td><td class="${cls(e.p)}">${e.p==null?'–':money(e.p)}</td>${tab=='k5'?`<td class="${cls(P[d].pct)}">${P[d].pct>0?'+':P[d].pct<0?'−':''}${+Math.abs(P[d].pct).toFixed(2)}%</td><td class="${/BLOWN/.test(P[d].st)?'r':/PASSED/.test(P[d].st)?'g':''}"><b>${P[d].st}</b></td>`:''}<td class="n">${esc(e.n)}</td>`;
+  const val=x=>g1&&tab=='k5'?real5(rows('k5'),true).P[x[0]]?.p??x[1].p:x[1].p;
+  const sum=list.reduce((t,x)=>t+(val(x)||0),0);const R=real5(all,g1),B=R.B,P=R.P;
+  h+=`<div class="card"><h2>${g1&&tab=='k5'?'Total P/L at 1% funded':'Total real P/L'}: <span class="${cls(sum)}">${money(sum)}</span></h2>${tab=='k5'&&list.length?'Balance: '+money(B[list.at(-1)[0]]):''}${chart(list.reduce((c,x)=>[...c,c.at(-1)+(val(x)||0)],[0]))}</div>`;
+  head=['Date',tab=='real'?'Strategy':'Balance',g1&&tab=='k5'?'P/L':'Real P/L',...(tab=='k5'?['Up / Down','Phase']:[]),'Note'];
+  body=(e,d)=>`<td>${tab=='real'?esc(e.s):money(B[d])}</td><td class="${cls(val([d,e]))}">${val([d,e])==null?'–':money(val([d,e]))}</td>${tab=='k5'?`<td class="${cls(P[d].pct)}">${P[d].pct>0?'+':P[d].pct<0?'−':''}${+Math.abs(P[d].pct).toFixed(2)}%</td><td class="${/BLOWN/.test(P[d].st)?'r':/PASSED/.test(P[d].st)?'g':''}"><b>${P[d].st}</b></td>`:''}<td class="n">${esc(e.n)}</td>`;
  }
  let shown=[...list].reverse(),title='Days, newest first',one=tab=='bt'&&o.view!='all';
  if(one){
@@ -242,7 +244,7 @@ $('xls').onclick=()=>{
  add('Settings',[['Setting','Value'],['Account $',o.size],['Risk % (phase 1 and 2)',o.risk],['Risk % (funded)',f1?o.frisk:o.risk],['R:R','1:'+rr],['Blown at %',o.limit],['10% counted from',o.dd]]);
  XLSX.writeFile(wb,'GBP-USD_ORB_journal.xlsx');try{localStorage.setItem('backup',Date.now())}catch{}top_();
 };
-$('tabs').onclick=e=>{const t=e.target.dataset.t;if(t){f1=t=='f1';tab=f1?'bt':t;o.month='all';form();render()}};
+$('tabs').onclick=e=>{const t=e.target.dataset.t;if(t){f1=t=='f1';g1=t=='g1';tab=f1?'bt':g1?'k5':t;if($('form').parentElement)$('form').parentElement.hidden=g1;o.month='all';form();render()}};
 $('set').onchange=e=>{const k=e.target.id;o[k]=k=='month'||k=='start'||k=='show'||k=='dd'?e.target.value:+e.target.value;render();
  if(db&&k!='month'&&k!='show'){const{month,view,show,...s}=o;db.doc('m/settings').set({s}).catch(()=>{})}};
 $('set').onclick=e=>{const v=e.target.dataset.v;if(v){o.view=v;render()}
