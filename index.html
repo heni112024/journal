@@ -66,7 +66,7 @@ const table=(h,b)=>`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${b}</t
 function form(){
  const n=new Date(),today=new Date(n-n.getTimezoneOffset()*6e4).toISOString().slice(0,10);
  const res=[2,3,4,5].map(i=>sel('f'+i,'1:'+i,[['-','–'],['W','W'],['L','L']],'-')).join('');
- $('form').innerHTML=inp('fd','Date','date',today)+(tab=='bt'?'<div id="quick" class="row" style="width:100%;margin:0">'+[[0,'Loss'],[2,'1:2'],[3,'1:3'],[4,'1:4'],[5,'1:5'],['nt','No trade']].map(([v,l])=>`<button data-q="${v}">${l}</button>`).join('')+'</div>'+res:(tab=='real'?sel('fs','Strategy (1:3)',[['W','Win'],['L','Loss'],['NT','No trade']],'L'):'')+inp('fp','Real P/L $','number')+(tab=='k5'?inp('fy','Payout received $','number'):''))+inp('fn','Note','text')+'<button id="save">Save day</button>';
+ $('form').innerHTML=inp('fd','Date','date',today)+(tab=='bt'?'<div id="quick" class="row" style="width:100%;margin:0">'+[[0,'Loss'],[2,'1:2'],[3,'1:3'],[4,'1:4'],[5,'1:5'],['nt','No trade']].map(([v,l])=>`<button data-q="${v}">${l}</button>`).join('')+'</div>'+res:(tab=='real'?sel('fs','Strategy (1:3)',[['W','Win'],['L','Loss'],['NT','No trade']],'L'):'')+inp('fp',g1?'P/L $ at 1% (when funded)':'Real P/L $','number')+(tab=='k5'?inp('fy','Payout received $','number'):''))+inp('fn','Note','text')+'<button id="save">Save day</button>';
  $('fd').onchange=()=>fill($('fd').value);
  if(tab=='bt'){$('quick').onclick=e=>{const q=e.target.dataset.q;if(q===undefined)return;
   for(let i=2;i<6;i++)$('f'+i).value=q=='nt'?'-':i<=+q?'W':'L';
@@ -74,16 +74,21 @@ function form(){
   $('msg').textContent='Picked '+e.target.textContent+'. Now press Save day.'}}
  $('save').onclick=save;
 }
+function conv(d,note){
+ if(!g1||tab!='k5'||/NO TRADE/i.test(note||''))return 1;
+ const R=real5(rows('k5'),true),x=R.P[d],last=rows('k5').at(-1)?.[0]||'';
+ return (x?/Funded|PAYOUT/.test(x.st):R.ph==2&&d>last)?o.frisk/1.5:1
+}
 function fill(d){
  const e=Object.fromEntries(rows(tab))[d];$('fd').value=d;
  if(tab=='bt')for(let i=2;i<6;i++)$('f'+i).value=e?e.r[i-1]:'-';
- else{$('fp').value=e?.p??'';if($('fs'))$('fs').value=e?.s??'L'}
+ else{$('fp').value=e?.p==null?'':+(e.p*conv(d,e.n)).toFixed(2);if($('fs'))$('fs').value=e?.s??'L'}
  $('fn').value=e?.n??'';if($('fy'))$('fy').value=e?.y??'';
 }
 async function save(){
  const d=$('fd').value;if(!d){$('msg').textContent='Pick a date first.';return}
  const id=tab+'_'+d.slice(0,7),old=data[id]?.[d];
- const p=$('fp')&&$('fp').value!==''?+$('fp').value:null;
+ const p=$('fp')&&$('fp').value!==''?+(+$('fp').value/conv(d,$('fn').value)).toFixed(2):null;
  const e=tab=='bt'?{r:'-'+[2,3,4,5].map(i=>$('f'+i).value).join(''),n:$('fn').value}:{p,n:$('fn').value};
  if(tab=='real')e.s=$('fs').value;
  if($('fy')&&$('fy').value!=='')e.y=+$('fy').value;
@@ -244,7 +249,7 @@ $('xls').onclick=()=>{
  add('Settings',[['Setting','Value'],['Account $',o.size],['Risk % (phase 1 and 2)',o.risk],['Risk % (funded)',f1?o.frisk:o.risk],['R:R','1:'+rr],['Blown at %',o.limit],['10% counted from',o.dd]]);
  XLSX.writeFile(wb,'GBP-USD_ORB_journal.xlsx');try{localStorage.setItem('backup',Date.now())}catch{}top_();
 };
-$('tabs').onclick=e=>{const t=e.target.dataset.t;if(t){f1=t=='f1';g1=t=='g1';tab=f1?'bt':g1?'k5':t;if($('form').parentElement)$('form').parentElement.hidden=g1;o.month='all';form();render()}};
+$('tabs').onclick=e=>{const t=e.target.dataset.t;if(t){f1=t=='f1';g1=t=='g1';tab=f1?'bt':g1?'k5':t;o.month='all';form();render()}};
 $('set').onchange=e=>{const k=e.target.id;o[k]=k=='month'||k=='start'||k=='show'||k=='dd'?e.target.value:+e.target.value;render();
  if(db&&k!='month'&&k!='show'){const{month,view,show,...s}=o;db.doc('m/settings').set({s}).catch(()=>{})}};
 $('set').onclick=e=>{const v=e.target.dataset.v;if(v){o.view=v;render()}
