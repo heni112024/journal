@@ -79,21 +79,31 @@ function form(){
   $('msg').textContent='Picked '+e.target.textContent+'. Now press Save day.'}}
  $('save').onclick=save;
 }
+const key=()=>g1?'g1':tab;
+// first run only: copy the 5K days into the separate 1% record
+function seed(){
+ if(Object.keys(data).some(k=>k.startsWith('g1_'))||!rows('k5').length)return;
+ const P=real5(rows('k5')).P,m={};
+ for(const[d,e]of rows('k5')){const x={...e};
+  if(/Funded|PAYOUT/.test(P[d].st)&&!/NO TRADE/i.test(e.n||'')){if(x.p)x.p=+(x.p*o.frisk/1.5).toFixed(2);delete x.b}
+  (m['g1_'+d.slice(0,7)]||={})[d]=x}
+ for(const[id,days]of Object.entries(m)){data[id]=days;if(token())gh.doc('m/'+id).set({days}).catch(()=>{})}
+}
 function conv(d,note){
  if(!g1||tab!='k5'||/NO TRADE/i.test(note||''))return 1;
- const R=real5(rows('k5'),true),x=R.P[d],last=rows('k5').at(-1)?.[0]||'';
+ const R=real5(rows('g1')),x=R.P[d],last=rows('g1').at(-1)?.[0]||'';
  return (x?/Funded|PAYOUT/.test(x.st):R.ph==2&&d>last)?o.frisk/1.5:1
 }
 function fill(d){
- const e=Object.fromEntries(rows(tab))[d];$('fd').value=d;
+ const e=Object.fromEntries(rows(key()))[d];$('fd').value=d;
  if(tab=='bt')for(let i=2;i<6;i++)$('f'+i).value=e?e.r[i-1]:'-';
- else{$('fp').value=e?.p==null?'':+(e.p*conv(d,e.n)).toFixed(2);if($('fs'))$('fs').value=e?.s??'L'}
+ else{$('fp').value=e?.p??'';if($('fs'))$('fs').value=e?.s??'L'}
  $('fn').value=e?.n??'';if($('fy'))$('fy').value=e?.y??'';
 }
 async function save(){
  const d=$('fd').value;if(!d){$('msg').textContent='Pick a date first.';return}
- const id=tab+'_'+d.slice(0,7),old=data[id]?.[d];
- const p=$('fp')&&$('fp').value!==''?+(+$('fp').value/conv(d,$('fn').value)).toFixed(2):null;
+ const id=key()+'_'+d.slice(0,7),old=data[id]?.[d];
+ const p=$('fp')&&$('fp').value!==''?+$('fp').value:null;
  const e=tab=='bt'?{r:'-'+[2,3,4,5].map(i=>$('f'+i).value).join(''),n:$('fn').value}:{p,n:$('fn').value};
  if(tab=='real')e.s=$('fs').value;
  if($('fy')&&$('fy').value!=='')e.y=+$('fy').value;
@@ -175,8 +185,8 @@ function real5(all,sc){
   born||=d;
   const idle=/NO TRADE/i.test(e.n||'');
   if(idle){B[d]=e.b??bal;P[d]={pct:(B[d]-5000)/50,st:name[ph]+' (not traded)'};continue}
-  const v=sc&&ph==2&&e.p?e.p*o.frisk/1.5:e.p;
-  bal=sc&&ph==2?bal+(v||0):e.b??bal+(v||0);B[d]=bal;if(v)trades++;if(v<0)loss=-v;
+  const v=e.p;
+  bal=e.b??bal+(v||0);B[d]=bal;if(v)trades++;if(v<0)loss=-v;
   const pct=(bal-5000)/50,was=name[ph],note=ph<2&&new RegExp('P'+(ph+1)+' PASSED','i').test(e.n||''),hit=ph<2&&pct>=(ph?o.p2:o.p1)-.001;
   let st=was;
   if(ph==2&&e.p&&!due)due=plus(d,7);
@@ -192,9 +202,9 @@ function real5(all,sc){
 function top_(){
  if(tab=='real'){$('sum').innerHTML='';}
  if(tab=='k5'){
-  const c=real5(rows('k5'),g1),up=c.now-5000;
+  const c=real5(rows(key()),g1),up=c.now-5000;
   const pay=c.ph<2?'After you are funded':c.due?fmt(c.due):'7 days after your first funded trade';
-  $('sum').innerHTML=`<div class="card"><small>${g1?'5K, if you risk '+o.frisk+'% after funded (calculated, not real money)':'Your real 5K account, 1.5% per trade'}</small><div class="big">${c.stage} · ${money(c.now)} <span class="${cls(up)}">(${up>0?'+':''}${+(up/50).toFixed(2)}%)</span></div>${c.need==null?'':`<div>Still to target: <b>${money(c.need)}</b></div>`}${c.left==null?'':`<div>Losses left: <b class="${c.left<=2?'r':''}">${c.left}</b> (at ${money(c.loss)} each)</div>`}${c.ph==2?`<div>Risk per trade now: <b>${g1?o.frisk:1.5}% = ${money(c.loss)}</b></div>`:''}<div>Payout day: <b>${pay}</b>${c.ph==2?', needs '+o.first+'% up':''}</div><hr><div>Payouts received ${money(c.paid)} − ${c.blown} blown × $32 = ${money(c.fees)}</div><div class="big">Your balance: <span class="${cls(c.paid-c.fees)}">${money(c.paid-c.fees)}</span></div>${c.ev.length?'<details><summary>5K history report</summary>'+table(['Date','What happened'],[...c.ev].reverse().map(([d,t])=>`<tr><td>${fmt(d)}</td><td class="n ${t[0]=='B'?'r':'g'}">${t}</td></tr>`).join(''))+'</details>':''}</div>`;
+  $('sum').innerHTML=`<div class="card"><small>${g1?'5K with '+o.frisk+'% after funded (separate record)':'Your real 5K account, 1.5% per trade'}</small><div class="big">${c.stage} · ${money(c.now)} <span class="${cls(up)}">(${up>0?'+':''}${+(up/50).toFixed(2)}%)</span></div>${c.need==null?'':`<div>Still to target: <b>${money(c.need)}</b></div>`}${c.left==null?'':`<div>Losses left: <b class="${c.left<=2?'r':''}">${c.left}</b> (at ${money(c.loss)} each)</div>`}${c.ph==2?`<div>Risk per trade now: <b>${g1?o.frisk:1.5}% = ${money(c.loss)}</b></div>`:''}<div>Payout day: <b>${pay}</b>${c.ph==2?', needs '+o.first+'% up':''}</div><hr><div>Payouts received ${money(c.paid)} − ${c.blown} blown × $32 = ${money(c.fees)}</div><div class="big">Your balance: <span class="${cls(c.paid-c.fees)}">${money(c.paid-c.fees)}</span></div>${c.ev.length?'<details><summary>5K history report</summary>'+table(['Date','What happened'],[...c.ev].reverse().map(([d,t])=>`<tr><td>${fmt(d)}</td><td class="n ${t[0]=='B'?'r':'g'}">${t}</td></tr>`).join(''))+'</details>':''}</div>`;
  }
  const rr=o.view=='all'?o.rr:+o.view,ok=o.size>0&&o.risk>0&&o.frisk>0&&o.limit>0&&o.p1>0&&o.p2>0;
  if(ok&&tab=='bt'){const c=challenge(rows('bt'),rr),pay=c.stage!='Funded'?'After you are funded':c.due?fmt(c.due):'When you are '+o.first+'% up';
@@ -208,7 +218,7 @@ function top_(){
 function render(){
  top_();
  $('tabs').innerHTML=Object.entries(T).map(([k,v])=>`<button data-t="${k}" class="${k==(f1?'f1':g1?'g1':tab)?'on':''}">${v}</button>`).join('');
- let all=rows(tab),ms=[...new Set(all.map(x=>x[0].slice(0,7)))];
+ let all=rows(key()),ms=[...new Set(all.map(x=>x[0].slice(0,7)))];
  if(o.month!='all'&&!ms.includes(o.month))o.month='all';
  const list=all.filter(x=>o.month=='all'||x[0].startsWith(o.month));
  const month=sel('month','Month',[['all','All'],...ms.map(m=>[m,fm(m)])],o.month);
@@ -224,7 +234,7 @@ function render(){
   body=e=>R.map(i=>e.r[i-1]).map(x=>`<td class="${x=='W'?'g':x=='L'?'r':''}">${x=='-'?'–':esc(x)}</td>`).join('')+`<td>${esc(e.n)}</td>`;
  }else{
   $('set').innerHTML=month;
-  const val=x=>g1&&tab=='k5'?real5(rows('k5'),true).P[x[0]]?.p??x[1].p:x[1].p;
+  const val=x=>x[1].p;
   const sum=list.reduce((t,x)=>t+(val(x)||0),0);const R=real5(all,g1),B=R.B,P=R.P;
   h+=`<div class="card"><h2>${g1&&tab=='k5'?'Total P/L at 1% funded':'Total real P/L'}: <span class="${cls(sum)}">${money(sum)}</span></h2>${tab=='k5'&&list.length?'Balance: '+money(B[list.at(-1)[0]]):''}${chart(list.reduce((c,x)=>[...c,c.at(-1)+(val(x)||0)],[0]))}</div>`;
   head=['Date',tab=='real'?'Strategy':'Balance',g1&&tab=='k5'?'P/L':'Real P/L',...(tab=='k5'?['Up / Down','Phase']:[]),'Note'];
@@ -251,6 +261,7 @@ $('xls').onclick=()=>{
  add('All results',[['Date','1:2','1:3','1:4','1:5','Note'],...bt.map(([d,e])=>[fmt(d),...[...e.r].slice(1),e.n])]);
  add('10K real',[['Date','Strategy','Real P/L','Note'],...rows('real').map(([d,e])=>[fmt(d),e.s,e.p,e.n])]);
  add('5K account',[['Date','Real P/L','Recorded balance','Note'],...rows('k5').map(([d,e])=>[fmt(d),e.p,e.b,e.n])]);
+ add('5K 1% funded',[['Date','P/L','Recorded balance','Note'],...rows('g1').map(([d,e])=>[fmt(d),e.p,e.b,e.n])]);
  add('Settings',[['Setting','Value'],['Account $',o.size],['Risk % (phase 1 and 2)',o.risk],['Risk % (funded)',f1?o.frisk:o.risk],['R:R','1:'+rr],['Blown at %',o.limit],['10% counted from',o.dd]]);
  XLSX.writeFile(wb,'GBP-USD_ORB_journal.xlsx');try{localStorage.setItem('backup',Date.now())}catch{}top_();
 };
@@ -274,7 +285,7 @@ $('csv').onclick=()=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
  let started=false;
  const slow=setTimeout(()=>{if(!started)$('status').textContent='Your data is private. Press GitHub key and paste your key. If you already did, check the key and that journal-data contains data.json.'},10000);
  db.collection('m').onSnapshot(q=>{
-  const next={};q.docs.forEach(s=>{if(s.id=='settings')Object.assign(o,s.data().s);else next[s.id]=s.data().days});data=next;
+  const next={};q.docs.forEach(s=>{if(s.id=='settings')Object.assign(o,s.data().s);else next[s.id]=s.data().days});data=next;seed();
   if(!started){started=true;clearTimeout(slow);$('status').hidden=true;$('app').hidden=false;form();render()}
   else if(!$('set').contains?.(document.activeElement))render();
  },()=>{$('status').hidden=false;$('status').textContent='Your data is private. Press GitHub key and paste your key. If you already did, check the key and that journal-data contains data.json.'});
