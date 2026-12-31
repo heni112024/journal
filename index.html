@@ -42,7 +42,7 @@ const gh={
   return fs.doc(path).set(v,v.days?{mergeFields:Object.keys(v.days).map(d=>new firebase.firestore.FieldPath('days',d))}:{merge:true});
  }})
 };
-const $=i=>document.getElementById(i),T={bt:'ORB LND 3:15-3:30',k5:'ORB LND 2:15-2:30',f1:'ORB LND 3:15-3:30 1% RISK after funded',g1:'ORB LND 2:15-2:30 1% RISK after funded'};
+const $=i=>document.getElementById(i),T={bt:'ORB LND 3:15-3:30',f1:'ORB LND 3:15-3:30 1% RISK after funded',k5:'ORB LND 2:15-2:30',g1:'ORB LND 2:15-2:30 1% RISK after funded'};
 let g1=false,f1=false,data={},tab='bt',db,dl,o={size:10000,risk:1,frisk:1,show:'all',dd:'start',wait:2,split:55,first:1,p1:8,p2:5,start:'',rr:3,limit:10,month:'all',view:'2'};
 const MON='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 const fmt=d=>'Sun Mon Tue Wed Thu Fri Sat'.split(' ')[new Date(d+'T00:00:00Z').getUTCDay()]+' '+MON[d.slice(5,7)-1]+'-'+d.slice(8)+'-'+d.slice(0,4);
@@ -60,7 +60,7 @@ function form(){
  $('form').innerHTML=inp('fd','Date','date',today)+(tab=='bt'?'<div id="quick" class="row" style="width:100%;margin:0">'+[[0,'Loss'],[2,'1:2'],[3,'1:3'],[4,'1:4'],[5,'1:5'],['nt','No trade']].map(([v,l])=>`<button data-q="${v}">${l}</button>`).join('')+'</div>'+res:(tab=='real'?sel('fs','Strategy (1:3)',[['W','Win'],['L','Loss'],['NT','No trade']],'L'):'')+(tab=='k5'?'<div id="quick" class="row" style="width:100%;margin:0"><button data-q="W">Win (1:3)</button><button data-q="L">Loss</button><button data-q="nt">No trade</button></div>':'')+inp('fp',g1?'P/L $ at 1% (when funded)':'Real P/L $','number')+(tab=='k5'?inp('fy','Payout received $','number'):''))+inp('fn','Note','text')+'<button id="save">Save day</button>';
  $('fd').onchange=()=>fill($('fd').value);
  if(tab=='k5')$('quick').onclick=e=>{const q=e.target.dataset.q;if(!q)return;
-  const a=+(75*conv($('fd').value,'')).toFixed(2);
+  const a=+(75*conv($('fd').value,'')*K()).toFixed(2);
   $('fp').value=q=='W'?3*a:q=='L'?-a:'';
   $('fn').value=q=='nt'?'NT':$('fn').value=='NT'?'':$('fn').value;
   $('msg').textContent='Picked '+e.target.textContent+'. Check the amount, then press Save day.'};
@@ -88,16 +88,16 @@ function conv(d,note){
 function fill(d){
  const e=Object.fromEntries(rows(key()))[d];$('fd').value=d;
  if(tab=='bt')for(let i=2;i<6;i++)$('f'+i).value=e?e.r[i-1]:'-';
- else{$('fp').value=e?.p??'';if($('fs'))$('fs').value=e?.s??'L'}
- $('fn').value=e?.n??'';if($('fy'))$('fy').value=e?.y??'';
+ else{$('fp').value=e?.p==null?'':+(e.p*K()).toFixed(2);if($('fs'))$('fs').value=e?.s??'L'}
+ $('fn').value=e?.n??'';if($('fy'))$('fy').value=e?.y==null?'':+(e.y*K()).toFixed(2);
 }
 async function save(){
  const d=$('fd').value;if(!d){$('msg').textContent='Pick a date first.';return}
  const id=key()+'_'+d.slice(0,7),old=data[id]?.[d];
- const p=$('fp')&&$('fp').value!==''?+$('fp').value:null;
+ const p=$('fp')&&$('fp').value!==''?+(+$('fp').value/K()).toFixed(4):null;
  const e=tab=='bt'?{r:'-'+[2,3,4,5].map(i=>$('f'+i).value).join(''),n:$('fn').value}:{p,n:$('fn').value};
  if(tab=='real')e.s=$('fs').value;
- if($('fy')&&$('fy').value!=='')e.y=+$('fy').value;
+ if($('fy')&&$('fy').value!=='')e.y=+(+$('fy').value/K()).toFixed(4);
  if(tab=='k5')e.b=old&&old.p===p?old.b??null:null;
  $('save').disabled=true;
  try{await db.doc('m/'+id).set({days:{[d]:e}});data[id]={...data[id],[d]:e};render();$('msg').textContent='Saved '+fmt(d)+'.'}
@@ -168,8 +168,9 @@ function chart(c){
  if(c.length<2)return'';const a=Math.min(...c),b=Math.max(...c),y=v=>150-(v-a)/(b-a||1)*140;
  return`<svg viewBox="0 0 800 160" preserveAspectRatio="none" role="img" aria-label="Balance over time"><polyline fill="none" stroke="var(--acc)" stroke-width="2" vector-effect="non-scaling-stroke" points="${c.map((v,i)=>i*800/(c.length-1)+','+y(v)).join(' ')}"/></svg><small>Low ${money(a)} · High ${money(b)}</small>`
 }
+const K=()=>g1?(o.gsize||5000)/5000:1;
 function real5(all,sc){
- const name=['Phase 1','Phase 2','Funded'],B={},P={},ev=[],price=32;
+ const name=['Phase 1','Phase 2','Funded'],B={},P={},ev=[],price=g1?PRICE[o.gsize||5000]:32;
  let bal=5000,shown=5000,ph=0,blown=0,paid=0,born='',trades=0,due='',loss=0,reset=false;
  for(const[d,e]of all){
   if(reset){bal=5000;reset=false}
@@ -195,7 +196,7 @@ function top_(){
  if(tab=='k5'){
   const c=real5(rows(key()),g1),up=c.now-5000;
   const pay=c.ph<2?'After you are funded':c.due?fmt(c.due):'7 days after your first funded trade';
-  $('sum').innerHTML=`<div class="card"><small>${g1?'ORB LND 2:15-2:30, '+o.frisk+'% after funded (separate record)':'ORB LND 2:15-2:30, your real 5K account, 1.5% per trade'}</small><div class="big">${c.stage} · ${money(c.now)} <span class="${cls(up)}">(${up>0?'+':''}${+(up/50).toFixed(2)}%)</span></div>${c.need==null?'':`<div>Still to target: <b>${money(c.need)}</b></div>`}${c.left==null?'':`<div>Losses left: <b class="${c.left<=2?'r':''}">${c.left}</b> (at ${money(c.loss)} each)</div>`}${c.ph==2?`<div>Risk per trade now: <b>${g1?o.frisk:1.5}% = ${money(c.loss)}</b></div>`:''}<div>Payout day: <b>${pay}</b>${c.ph==2?', needs '+o.first+'% up':''}</div><hr><div>Payouts received ${money(c.paid)} − ${c.blown} blown × $32 = ${money(c.fees)}</div><div class="big">Your balance: <span class="${cls(c.paid-c.fees)}">${money(c.paid-c.fees)}</span></div>${c.ev.length?'<details><summary>History report</summary>'+table(['Date','What happened'],[...c.ev].reverse().map(([d,t])=>`<tr><td>${fmt(d)}</td><td class="n ${t[0]=='B'?'r':'g'}">${t}</td></tr>`).join(''))+'</details>':''}</div>`;
+  $('sum').innerHTML=`<div class="card"><small>${g1?'ORB LND 2:15-2:30, '+money(5000*K())+' account, '+o.frisk+'% after funded':'ORB LND 2:15-2:30, your real 5K account, 1.5% per trade'}</small><div class="big">${c.stage} · ${money(c.now*K())} <span class="${cls(up)}">(${up>0?'+':''}${+(up/50).toFixed(2)}%)</span></div>${c.need==null?'':`<div>Still to target: <b>${money(c.need*K())}</b></div>`}${c.left==null?'':`<div>Losses left: <b class="${c.left<=2?'r':''}">${c.left}</b> (at ${money(c.loss*K())} each)</div>`}${c.ph==2?`<div>Risk per trade now: <b>${g1?o.frisk:1.5}% = ${money(c.loss*K())}</b></div>`:''}<div>Payout day: <b>${pay}</b>${c.ph==2?', needs '+o.first+'% up':''}</div><hr><div>Payouts received ${money(c.paid*K())} − ${c.blown} blown × ${money(g1?PRICE[o.gsize||5000]:32)} = ${money(c.fees)}</div><div class="big">Your balance: <span class="${cls(c.paid*K()-c.fees)}">${money(c.paid*K()-c.fees)}</span></div>${c.ev.length?'<details><summary>History report</summary>'+table(['Date','What happened'],[...c.ev].reverse().map(([d,t])=>`<tr><td>${fmt(d)}</td><td class="n ${t[0]=='B'?'r':'g'}">${t}</td></tr>`).join(''))+'</details>':''}</div>`;
  }
  const rr=o.view=='all'?o.rr:+o.view,ok=o.size>0&&o.risk>0&&o.frisk>0&&o.limit>0&&o.p1>0&&o.p2>0;
  if(ok&&tab=='bt'){const c=challenge(rows('bt'),rr),pay=c.stage!='Funded'?'After you are funded':c.due?fmt(c.due):'When you are '+o.first+'% up';
@@ -222,12 +223,12 @@ function render(){
   head=['Date',...R.map(i=>'1:'+i),'Note'];
   body=e=>R.map(i=>e.r[i-1]).map(x=>`<td class="${x=='W'?'g':x=='L'?'r':''}">${x=='-'?'–':esc(x)}</td>`).join('')+`<td>${esc(e.n)}</td>`;
  }else{
-  $('set').innerHTML=month;
-  const val=x=>x[1].p;
+  $('set').innerHTML=(g1?[5000,10000,25000,50000,100000].map(v=>`<button data-g="${v}" class="${(o.gsize||5000)==v?'on':''}">${v/1000}K account</button>`).join(''):'')+month;
+  const val=x=>x[1].p==null?x[1].p:+(x[1].p*(tab=='k5'?K():1)).toFixed(2);
   const sum=list.reduce((t,x)=>t+(val(x)||0),0);const R=real5(all,g1),B=R.B,P=R.P;
-  h+=`<div class="card"><h2>${g1&&tab=='k5'?'Total P/L at 1% funded':'Total real P/L'}: <span class="${cls(sum)}">${money(sum)}</span></h2>${tab=='k5'&&list.length?'Balance: '+money(B[list.at(-1)[0]]):''}${chart(list.reduce((c,x)=>[...c,c.at(-1)+(val(x)||0)],[0]))}</div>`;
+  h+=`<div class="card"><h2>${g1&&tab=='k5'?'Total P/L at 1% funded':'Total real P/L'}: <span class="${cls(sum)}">${money(sum)}</span></h2>${tab=='k5'&&list.length?'Balance: '+money(B[list.at(-1)[0]]*K()):''}${chart(list.reduce((c,x)=>[...c,c.at(-1)+(val(x)||0)],[0]))}</div>`;
   head=['Date',tab=='real'?'Strategy':'Balance',g1&&tab=='k5'?'P/L':'Real P/L',...(tab=='k5'?['Up / Down','Phase']:[]),'Note'];
-  body=(e,d)=>`<td>${tab=='real'?esc(e.s):money(B[d])}</td><td class="${cls(val([d,e]))}">${val([d,e])==null?'–':(tab=='k5'&&val([d,e])?(val([d,e])>0?'Win ':'Loss '):'')+money(val([d,e]))}</td>${tab=='k5'?`<td class="${cls(P[d].pct)}">${P[d].pct>0?'+':P[d].pct<0?'−':''}${+Math.abs(P[d].pct).toFixed(2)}%</td><td class="${/BLOWN/.test(P[d].st)?'r':/PASSED/.test(P[d].st)?'g':''}"><b>${P[d].st}</b></td>`:''}<td class="n">${esc(e.n)}</td>`;
+  body=(e,d)=>`<td>${tab=='real'?esc(e.s):money(B[d]*K())}</td><td class="${cls(val([d,e]))}">${val([d,e])==null?'–':(tab=='k5'&&val([d,e])?(val([d,e])>0?'Win ':'Loss '):'')+money(val([d,e]))}</td>${tab=='k5'?`<td class="${cls(P[d].pct)}">${P[d].pct>0?'+':P[d].pct<0?'−':''}${+Math.abs(P[d].pct).toFixed(2)}%</td><td class="${/BLOWN/.test(P[d].st)?'r':/PASSED/.test(P[d].st)?'g':''}"><b>${P[d].st}</b></td>`:''}<td class="n">${esc(e.n)}</td>`;
  }
  let shown=[...list].reverse(),title='Days, newest first',one=tab=='bt'&&o.view!='all';
  if(one){
@@ -269,6 +270,7 @@ $('tabs').onclick=e=>{const t=e.target.dataset.t;if(t){f1=t=='f1';g1=t=='g1';tab
 $('set').onchange=e=>{const k=e.target.id;o[k]=k=='month'||k=='start'||k=='show'||k=='dd'?e.target.value:+e.target.value;render();
  if(db&&k!='month'&&k!='show'){const{month,view,show,...s}=o;db.doc('m/settings').set({s}).catch(()=>{})}};
 $('set').onclick=e=>{const v=e.target.dataset.v;if(v){o.view=v;render()}
+ const y=e.target.dataset.g;if(y){o.gsize=+y;form();render();const{month,view,show,...c}=o;if(canEdit)db.doc('m/settings').set({s:c}).catch(()=>{})}
  const z=e.target.dataset.s;if(z){o.size=+z;render();const{month,view,show,...c}=o;db.doc('m/settings').set({s:c}).catch(()=>{})}};
 $('out').onclick=e=>{const r=e.target.closest('tr[data-d]');if(r&&window.matchMedia?.('(max-width:600px)').matches&&r.closest('.one')&&!e.target.dataset.edit){
   if(r.nextElementSibling?.className=='more'){r.nextElementSibling.remove();return}
