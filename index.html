@@ -216,11 +216,11 @@ function realView(){
  for(const[d,e]of rows(sim?'bt':key())){
   const x=sim?e.r[rr-1]:'';
   const v=sim?(x=='W'?rr*start*pct/100:x=='L'?-start*pct/100:0):(e.p||0)*start/5000;
-  bal+=v;const dead=bal<=.001,got=bal>=2*start-.001?bal-start:0;out.push([d,v,dead?0:bal-got,dead,e.n,got]);
+  bal+=v;const dead=bal<=.001,got=bal>=2*start-.001?start/2:0;out.push([d,v,dead?0:bal-got,dead,e.n,got]);
   if(dead){blown++;bal=start}if(got){taken+=got;times++;bal-=got}
  }
  const put=start*(blown+1),net=taken+bal-put;
- $('out').innerHTML=`<div class="card"><h2>Real account, no phases${sim?', 1:'+rr+', '+pct+'% risk':''}</h2><div class="big">Money now: ${money(bal)}</div><div>Taken out: <b class="g">${money(taken)}</b> (${times}×)</div><div>Blown: <b>${blown}×</b> · Money put in: <b>${money(put)}</b></div><div>Overall: <b class="${cls(net)}">${net>0?'+':''}${money(net)}</b></div><small>${sim?'Backtest results':'Your recorded trades, scaled from 5K'}. Profit is taken out each time the money doubles. Blown only when it reaches $0.</small></div><div class="card">`+table(['Date','Win / Loss','Amount','Balance','Note'],[...out].reverse().map(([d,v,b,dead,n,got])=>`<tr data-d="${d}"><td>${fmt(d)}</td><td class="${cls(v)}">${v>0?'Win':v<0?'Loss':'–'}</td><td class="${cls(v)}">${money(v)}</td><td>${dead?'<b class="r">BLOWN</b>':money(b)}${got?'<br><b class="g">TOOK OUT '+money(got)+'</b>':''}</td><td class="n">${esc(n)}</td></tr>`).join(''))+'</div>';
+ $('out').innerHTML=`<div class="card"><h2>Real account, no phases${sim?', 1:'+rr+', '+pct+'% risk':''}</h2><div class="big">Money now: ${money(bal)}</div><div>Taken out: <b class="g">${money(taken)}</b> (${times}×)</div><div>Blown: <b>${blown}×</b> · Money put in: <b>${money(put)}</b></div><div>Overall: <b class="${cls(net)}">${net>0?'+':''}${money(net)}</b></div><small>${sim?'Backtest results':'Your recorded trades, scaled from 5K'}. Each time the money reaches double, ${money(start/2)} is taken out. Blown only when it reaches $0.</small></div><div class="card">`+table(['Date','Win / Loss','Amount','Balance','Note'],[...out].reverse().map(([d,v,b,dead,n,got])=>`<tr data-d="${d}"><td>${fmt(d)}</td><td class="${cls(v)}">${v>0?'Win':v<0?'Loss':'–'}</td><td class="${cls(v)}">${money(v)}</td><td>${dead?'<b class="r">BLOWN</b>':money(b)}${got?'<br><b class="g">TOOK OUT '+money(got)+'</b>':''}</td><td class="n">${esc(n)}</td></tr>`).join(''))+'</div>';
 }
 function render(){
  top_();
