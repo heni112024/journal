@@ -212,14 +212,15 @@ function realView(){
  const sim=tab=='bt',start=+o.rsize||5000,pct=f1||g1?o.frisk:o.risk,rr=+o.rr;
  $('sum').innerHTML='';
  $('set').innerHTML=btn+[5000,10000,25000,50000,100000].map(v=>`<button data-r="${v}" class="${start==v?'on':''}">${v/1000}K</button>`).join('')+inp('rsize','Starting money $','number',start)+(sim?inp(f1?'frisk':'risk','Risk % per trade','number',pct)+sel('rr','R:R',[2,3,4,5].map(i=>[i,'1:'+i]),rr):'');
- let bal=start,blown=0;const out=[];
+ let bal=start,blown=0,taken=0,times=0;const out=[];
  for(const[d,e]of rows(sim?'bt':key())){
   const x=sim?e.r[rr-1]:'';
   const v=sim?(x=='W'?rr*start*pct/100:x=='L'?-start*pct/100:0):(e.p||0)*start/5000;
-  bal+=v;const dead=bal<=.001;out.push([d,v,dead?0:bal,dead,e.n]);if(dead){blown++;bal=start}
+  bal+=v;const dead=bal<=.001,got=bal>=2*start-.001?bal-start:0;out.push([d,v,dead?0:bal-got,dead,e.n,got]);
+  if(dead){blown++;bal=start}if(got){taken+=got;times++;bal-=got}
  }
- const put=start*(blown+1),net=bal-put;
- $('out').innerHTML=`<div class="card"><h2>Real account, no phases${sim?', 1:'+rr+', '+pct+'% risk':''}</h2><div class="big">Money now: ${money(bal)}</div><div>Blown: <b>${blown}×</b> · Money put in: <b>${money(put)}</b></div><div>Overall: <b class="${cls(net)}">${net>0?'+':''}${money(net)}</b></div><small>${sim?'Backtest results':'Your recorded trades, scaled from 5K'}. Blown only when the money reaches $0.</small></div><div class="card">`+table(['Date','Win / Loss','Amount','Balance','Note'],[...out].reverse().map(([d,v,b,dead,n])=>`<tr data-d="${d}"><td>${fmt(d)}</td><td class="${cls(v)}">${v>0?'Win':v<0?'Loss':'–'}</td><td class="${cls(v)}">${money(v)}</td><td>${dead?'<b class="r">BLOWN</b>':money(b)}</td><td class="n">${esc(n)}</td></tr>`).join(''))+'</div>';
+ const put=start*(blown+1),net=taken+bal-put;
+ $('out').innerHTML=`<div class="card"><h2>Real account, no phases${sim?', 1:'+rr+', '+pct+'% risk':''}</h2><div class="big">Money now: ${money(bal)}</div><div>Taken out: <b class="g">${money(taken)}</b> (${times}×)</div><div>Blown: <b>${blown}×</b> · Money put in: <b>${money(put)}</b></div><div>Overall: <b class="${cls(net)}">${net>0?'+':''}${money(net)}</b></div><small>${sim?'Backtest results':'Your recorded trades, scaled from 5K'}. Profit is taken out each time the money doubles. Blown only when it reaches $0.</small></div><div class="card">`+table(['Date','Win / Loss','Amount','Balance','Note'],[...out].reverse().map(([d,v,b,dead,n,got])=>`<tr data-d="${d}"><td>${fmt(d)}</td><td class="${cls(v)}">${v>0?'Win':v<0?'Loss':'–'}</td><td class="${cls(v)}">${money(v)}</td><td>${dead?'<b class="r">BLOWN</b>':money(b)}${got?'<br><b class="g">TOOK OUT '+money(got)+'</b>':''}</td><td class="n">${esc(n)}</td></tr>`).join(''))+'</div>';
 }
 function render(){
  top_();
