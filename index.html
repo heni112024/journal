@@ -205,6 +205,23 @@ function top_(){
  if(Date.now()-(+get('backup')||0)>7*864e5)w.push('Weekly backup: press Download Excel at the bottom.');
  $('warn').innerHTML=viewer()?'':w.join('<br>');
 }
+let realOn=false;
+function realView(){
+ const btn=`<button data-real="1" class="${realOn?'on':''}">Real</button>`;
+ if(!realOn){$('set').innerHTML+=btn;return}
+ const sim=tab=='bt',start=+o.rsize||5000,pct=f1||g1?o.frisk:o.risk,rr=o.view=='all'?o.rr:+o.view;
+ $('sum').innerHTML='';
+ $('set').innerHTML=btn+[5000,10000,25000,50000,100000].map(v=>`<button data-r="${v}" class="${start==v?'on':''}">${v/1000}K</button>`).join('')+inp('rsize','Starting money $','number',start)+(sim?inp(f1?'frisk':'risk','Risk % per trade','number',pct)+sel('rr','R:R',[2,3,4,5].map(i=>[i,'1:'+i]),rr):'');
+ if(sim&&o.view!='all')o.view=String(rr);
+ let bal=start,blown=0;const out=[];
+ for(const[d,e]of rows(sim?'bt':key())){
+  const x=sim?e.r[rr-1]:'';
+  const v=sim?(x=='W'?rr*start*pct/100:x=='L'?-start*pct/100:0):(e.p||0)*start/5000;
+  bal+=v;const dead=bal<=.001;out.push([d,v,dead?0:bal,dead,e.n]);if(dead){blown++;bal=start}
+ }
+ const put=start*(blown+1),net=bal-put;
+ $('out').innerHTML=`<div class="card"><h2>Real account, no phases${sim?', 1:'+rr+', '+pct+'% risk':''}</h2><div class="big">Money now: ${money(bal)}</div><div>Blown: <b>${blown}×</b> · Money put in: <b>${money(put)}</b></div><div>Overall: <b class="${cls(net)}">${net>0?'+':''}${money(net)}</b></div><small>${sim?'Backtest results':'Your recorded trades, scaled from 5K'}. Blown only when the money reaches $0.</small></div><div class="card">`+table(['Date','Win / Loss','Amount','Balance','Note'],[...out].reverse().map(([d,v,b,dead,n])=>`<tr data-d="${d}"><td>${fmt(d)}</td><td class="${cls(v)}">${v>0?'Win':v<0?'Loss':'–'}</td><td class="${cls(v)}">${money(v)}</td><td>${dead?'<b class="r">BLOWN</b>':money(b)}</td><td class="n">${esc(n)}</td></tr>`).join(''))+'</div>';
+}
 function render(){
  top_();
  $('tabs').innerHTML=Object.entries(T).map(([k,v])=>`<button data-t="${k}" class="${k==(f1?'f1':g1?'g1':tab)?'on':''}">${v}</button>`).join('');
@@ -240,6 +257,7 @@ function render(){
  }
  const days='<div class="card"><h2>'+title+'</h2><div'+(one?' class="one"':'')+'>'+table(head,shown.map(([d,e])=>`<tr data-d="${d}"><td>${fmt(d)}</td>${body(e,d)}</tr>`).join(''))+'</div></div>';
  $('out').innerHTML=one?days+h:h+days;
+ realView();
 }
 $('in').onclick=async()=>{
  $('err').textContent='Checking…';
@@ -270,6 +288,8 @@ $('tabs').onclick=e=>{const t=e.target.dataset.t;if(t){f1=t=='f1';g1=t=='g1';tab
 $('set').onchange=e=>{const k=e.target.id;o[k]=k=='month'||k=='start'||k=='show'||k=='dd'?e.target.value:+e.target.value;render();
  if(db&&k!='month'&&k!='show'){const{month,view,show,...s}=o;db.doc('m/settings').set({s}).catch(()=>{})}};
 $('set').onclick=e=>{const v=e.target.dataset.v;if(v){o.view=v;render()}
+ if(e.target.dataset.real){realOn=!realOn;render();return}
+ const q=e.target.dataset.r;if(q){o.rsize=+q;render();return}
  const y=e.target.dataset.g;if(y){o.gsize=+y;form();render();const{month,view,show,...c}=o;if(canEdit)db.doc('m/settings').set({s:c}).catch(()=>{})}
  const z=e.target.dataset.s;if(z){o.size=+z;render();const{month,view,show,...c}=o;db.doc('m/settings').set({s:c}).catch(()=>{})}};
 $('out').onclick=e=>{const r=e.target.closest('tr[data-d]');if(r&&window.matchMedia?.('(max-width:600px)').matches&&r.closest('.one')&&!e.target.dataset.edit){
